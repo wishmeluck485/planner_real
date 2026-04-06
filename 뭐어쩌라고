@@ -1,0 +1,813 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  FileText, 
+  Columns, 
+  Calendar as CalendarIcon, 
+  Layout, 
+  Settings, 
+  Plus, 
+  ChevronLeft, 
+  ChevronRight,
+  Terminal,
+  CheckCircle2,
+  Circle,
+  Hash,
+  Activity,
+  User,
+  X,
+  Command,
+  Search,
+  Code2,
+  MoreVertical 
+} from 'lucide-react';
+
+/**
+ * Utility: 로컬 날짜 문자열 생성 (YYYY-MM-DD)
+ */
+const getLocalDateString = (date) => {
+  const d = new Date(date);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+/**
+ * Utility: 카테고리 문자열 기반 고유 색상(Tailwind 클래스) 추출
+ */
+const getCategoryStyle = (category) => {
+  const palettes = [
+    { bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200', borderL: 'border-l-blue-500', dot: 'bg-blue-500' },
+    { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', borderL: 'border-l-emerald-500', dot: 'bg-emerald-500' },
+    { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200', borderL: 'border-l-purple-500', dot: 'bg-purple-500' },
+    { bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', borderL: 'border-l-rose-500', dot: 'bg-rose-500' },
+    { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200', borderL: 'border-l-orange-500', dot: 'bg-orange-500' },
+    { bg: 'bg-cyan-50', text: 'text-cyan-700', border: 'border-cyan-200', borderL: 'border-l-cyan-500', dot: 'bg-cyan-500' },
+    { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', borderL: 'border-l-amber-500', dot: 'bg-amber-500' },
+    { bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200', borderL: 'border-l-indigo-500', dot: 'bg-indigo-500' },
+    { bg: 'bg-pink-50', text: 'text-pink-700', border: 'border-pink-200', borderL: 'border-l-pink-500', dot: 'bg-pink-500' },
+    { bg: 'bg-teal-50', text: 'text-teal-700', border: 'border-teal-200', borderL: 'border-l-teal-500', dot: 'bg-teal-500' },
+    { bg: 'bg-lime-50', text: 'text-lime-700', border: 'border-lime-200', borderL: 'border-l-lime-500', dot: 'bg-lime-500' },
+    { bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-200', borderL: 'border-l-sky-500', dot: 'bg-sky-500' },
+    { bg: 'bg-fuchsia-50', text: 'text-fuchsia-700', border: 'border-fuchsia-200', borderL: 'border-l-fuchsia-500', dot: 'bg-fuchsia-500' }
+  ];
+  
+  let hash = 0;
+  if (!category) return palettes[0];
+  
+  const normalizedCategory = category.trim().toLowerCase();
+  
+  for (let i = 0; i < normalizedCategory.length; i++) {
+    hash = normalizedCategory.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return palettes[Math.abs(hash) % palettes.length];
+};
+
+/**
+ * Developer UI Components
+ */
+const CodeBlock = ({ children, label, color = "blue" }) => {
+  const colors = {
+    blue: "border-blue-200 bg-blue-50/50 text-blue-700",
+    emerald: "border-emerald-200 bg-emerald-50/50 text-emerald-700",
+    orange: "border-orange-200 bg-orange-50/50 text-orange-700",
+    purple: "border-purple-200 bg-purple-50/50 text-purple-700",
+    rose: "border-rose-200 bg-rose-50/50 text-rose-700",
+  };
+  return (
+    <div className={`font-mono text-sm border rounded-md p-4 relative ${colors[color]}`}>
+      {label && <span className="absolute -top-2.5 left-3 px-2 bg-white text-[10px] font-bold uppercase tracking-tighter text-gray-500">{label}</span>}
+      {children}
+    </div>
+  );
+};
+
+const Tab = ({ active, children, onClick }) => (
+  <button 
+    onClick={onClick}
+    className={`px-4 py-2 text-xs font-mono border-r border-gray-200 flex items-center gap-2 transition-colors
+      ${active ? 'bg-white text-gray-900 border-t-2 border-t-orange-500 font-medium' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'}
+    `}
+  >
+    {children}
+  </button>
+);
+
+const ProgressBar = ({ label, stat, colorClass }) => (
+  <div className="space-y-1">
+    <div className="flex justify-between text-[10px] text-gray-500 font-bold">
+      <span>{label}</span>
+      <span>{stat.progress}%</span>
+    </div>
+    <div className="h-1 bg-gray-200 rounded-full overflow-hidden">
+      <div className={`h-full transition-all ${colorClass}`} style={{ width: `${stat.progress}%` }} />
+    </div>
+  </div>
+);
+
+/**
+ * Main Application
+ */
+export default function App() {
+  const [view, setView] = useState('weekly'); 
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [quickInputValue, setQuickInputValue] = useState('');
+
+  // 상태 관리를 위한 변수들
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [tasks, setTasks] = useState([]);
+  const [monthlyGoals, setMonthlyGoals] = useState('');
+  const [weeklyPlans, setWeeklyPlans] = useState({});
+
+  // 1. 앱 마운트 시 Local Storage에서 데이터 불러오기
+  useEffect(() => {
+    const savedTasks = localStorage.getItem('dev_planner_tasks');
+    const savedGoals = localStorage.getItem('dev_planner_goals');
+    const savedPlans = localStorage.getItem('dev_planner_plans');
+
+    if (savedTasks) {
+      setTasks(JSON.parse(savedTasks));
+    } else {
+      // 최초 사용자용 더미 데이터
+      setTasks([
+        { id: 1, title: 'Initialize System Architecture', date: getLocalDateString(new Date()), completed: true, category: 'Dev', priority: 'High' },
+        { id: 2, title: 'Weekly Sync Meeting', date: getLocalDateString(new Date()), completed: false, category: 'Meeting', priority: 'Medium' },
+        { id: 3, title: 'Refactor Logic Components', date: getLocalDateString(new Date()), completed: false, category: 'Personal', priority: 'Low' },
+      ]);
+    }
+
+    if (savedGoals) setMonthlyGoals(savedGoals);
+    if (savedPlans) setWeeklyPlans(JSON.parse(savedPlans));
+
+    setIsLoaded(true);
+  }, []);
+
+  // 2. 데이터가 변경될 때마다 Local Storage에 저장하기
+  useEffect(() => {
+    if (isLoaded) {
+      localStorage.setItem('dev_planner_tasks', JSON.stringify(tasks));
+      localStorage.setItem('dev_planner_goals', monthlyGoals);
+      localStorage.setItem('dev_planner_plans', JSON.stringify(weeklyPlans));
+    }
+  }, [tasks, monthlyGoals, weeklyPlans, isLoaded]);
+
+  const todayStr = useMemo(() => getLocalDateString(new Date()), []);
+
+  const stats = useMemo(() => {
+    const targetDate = new Date(selectedDate);
+    const dayStr = getLocalDateString(targetDate);
+    const monthStr = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, '0')}`;
+    
+    const dayOfWeek = targetDate.getDay();
+    const firstDayOfWeek = targetDate.getDate() - dayOfWeek;
+    const weekStrs = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(targetDate.getFullYear(), targetDate.getMonth(), firstDayOfWeek + i);
+      return getLocalDateString(d);
+    });
+
+    const calculateCompletion = (filteredTasks) => {
+      const total = filteredTasks.length;
+      const completed = filteredTasks.filter(t => t.completed).length;
+      return {
+        total,
+        completed,
+        progress: total > 0 ? Math.round((completed / total) * 100) : 0
+      };
+    };
+
+    return {
+      day: calculateCompletion(tasks.filter(t => t.date === dayStr)),
+      week: calculateCompletion(tasks.filter(t => weekStrs.includes(t.date))),
+      month: calculateCompletion(tasks.filter(t => t.date.startsWith(monthStr)))
+    };
+  }, [tasks, selectedDate]);
+
+  const addTask = (rawInput, defaultDate, useSmartParsing = true) => {
+    if (!rawInput.trim()) return;
+
+    let title = rawInput;
+    let date = defaultDate;
+    let category = 'General';
+
+    if (useSmartParsing) {
+      const dateRegex = /\d{4}-\d{2}-\d{2}/;
+      const dateMatch = title.match(dateRegex);
+      if (dateMatch) {
+        date = dateMatch[0];
+        title = title.replace(dateRegex, ''); 
+      }
+
+      const catRegex = /#([^\s]+)/;
+      const catMatch = title.match(catRegex);
+      if (catMatch) {
+        const rawCat = catMatch[1];
+        category = rawCat.charAt(0).toUpperCase() + rawCat.slice(1).toLowerCase();
+        title = title.replace(catRegex, ''); 
+      }
+    }
+
+    title = title.trim();
+    if (!title) return;
+
+    const newTask = {
+      id: Date.now(),
+      title,
+      date,
+      completed: false,
+      category,
+      priority: 'Medium'
+    };
+    setTasks(prev => [...prev, newTask]);
+  };
+
+  const toggleTask = (id) => {
+    setTasks(prev => prev.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+  };
+
+  const deleteTask = (id) => {
+    setTasks(prev => prev.filter(t => t.id !== id));
+  };
+
+  const updateTaskCategory = (id, newCategory) => {
+    let cleanCategory = newCategory.replace(/^#/, '').trim() || 'General';
+    cleanCategory = cleanCategory.charAt(0).toUpperCase() + cleanCategory.slice(1).toLowerCase();
+    setTasks(prev => prev.map(t => t.id === id ? { ...t, category: cleanCategory } : t));
+  };
+
+  const moveTask = (id, newDate, newCategory) => {
+    setTasks(prev => prev.map(t => t.id === id ? { ...t, date: newDate, category: newCategory || t.category } : t));
+  };
+
+  const updateWeeklyPlan = (weekKey, text) => {
+    setWeeklyPlans(prev => ({ ...prev, [weekKey]: text }));
+  };
+
+  const handleAddSubmit = (e) => {
+    e.preventDefault();
+    if (quickInputValue.trim()) {
+      addTask(quickInputValue, getLocalDateString(selectedDate), false);
+      setQuickInputValue('');
+    }
+  };
+
+  const handleNavigate = (direction) => {
+    const d = new Date(selectedDate);
+    if (view === 'monthly') {
+      d.setMonth(d.getMonth() + direction);
+    } else if (view === 'weekly') {
+      d.setDate(d.getDate() + (direction * 7));
+    } else { // daily
+      d.setDate(d.getDate() + direction);
+    }
+    setSelectedDate(d);
+  };
+
+  // SSR 환경(Next.js)에서 LocalStorage 하이드레이션 에러 방지
+  if (!isLoaded) return <div className="h-screen bg-white flex items-center justify-center font-mono text-gray-400">Loading System...</div>;
+
+  return (
+    <div className="flex h-screen bg-white text-gray-800 font-mono overflow-hidden selection:bg-orange-200/50">
+      
+      {/* Explorer Sidebar */}
+      <aside className={`${isSidebarOpen ? 'w-64' : 'w-0'} bg-gray-50 border-r border-gray-200 transition-all duration-300 overflow-hidden flex flex-col`}>
+        <div className="p-4 flex justify-between items-center border-b border-gray-200/50">
+          <span className="text-[10px] font-bold text-gray-500 tracking-widest">EXPLORER</span>
+          <MoreVertical size={14} className="text-gray-500 cursor-pointer hover:text-gray-900" />
+        </div>
+        <div className="flex-1 py-2">
+          <div className="px-4 py-1 text-[11px] font-bold text-gray-600 flex items-center gap-1 uppercase">
+             <ChevronRight size={12} /> Root Project
+          </div>
+          <nav className="mt-1">
+            <SideNavItem icon={<CalendarIcon size={14}/>} label="monthly_plan.json" active={view === 'monthly'} onClick={() => setView('monthly')} />
+            <SideNavItem icon={<Columns size={14}/>} label="weekly_view.config" active={view === 'weekly'} onClick={() => setView('weekly')} />
+            <SideNavItem icon={<FileText size={14}/>} label="daily_tasks.log" active={view === 'daily'} onClick={() => setView('daily')} />
+          </nav>
+          
+          <div className="mt-6 px-4 py-1 text-[11px] font-bold text-gray-600 flex items-center gap-1 uppercase border-t border-gray-200 pt-4">
+             <ChevronRight size={12} /> System Status
+          </div>
+          <div className="px-6 py-4 space-y-4">
+             
+             {/* 3차원 진행률 표시 */}
+             <div className="space-y-3">
+               <ProgressBar label="DAY_COMPLETION" stat={stats.day} colorClass="bg-blue-500" />
+               <ProgressBar label="WEEK_COMPLETION" stat={stats.week} colorClass="bg-purple-500" />
+               <ProgressBar label="MONTH_COMPLETION" stat={stats.month} colorClass="bg-emerald-500" />
+             </div>
+
+             <div className="flex items-center gap-2 text-[10px] text-gray-500 font-bold pt-2">
+               <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+               <span>SYSTEM ONLINE</span>
+             </div>
+
+             {/* Simple Task Input (사이드바) */}
+             <div className="pt-3 mt-2 border-t border-gray-200/60">
+               <form onSubmit={handleAddSubmit} className="flex flex-col gap-1.5 bg-white border border-gray-200 rounded px-2 py-2 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-100 transition-all shadow-sm">
+                 <div className="flex items-center gap-1.5">
+                   <Terminal size={10} className="text-orange-500 shrink-0" />
+                   <input 
+                     type="text" 
+                     placeholder="Add task..." 
+                     className="flex-1 bg-transparent border-none outline-none text-[10px] text-gray-700 placeholder:text-gray-400"
+                     value={quickInputValue}
+                     onChange={(e) => setQuickInputValue(e.target.value)}
+                   />
+                 </div>
+               </form>
+             </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Workspace */}
+      <main className="flex-1 flex flex-col overflow-hidden bg-white">
+        {/* Tab Bar */}
+        <header className="h-9 bg-gray-100 border-b border-gray-200 flex items-center overflow-x-auto shrink-0">
+          <Tab active={view === 'monthly'} onClick={() => setView('monthly')}>monthly_plan.json</Tab>
+          <Tab active={view === 'weekly'} onClick={() => setView('weekly')}>weekly_view.config</Tab>
+          <Tab active={view === 'daily'} onClick={() => setView('daily')}>daily_tasks.log</Tab>
+          <div className="flex-1 h-full flex items-center justify-end px-4 gap-4">
+             <div className="flex items-center gap-2 text-[11px] text-gray-500">
+                <button onClick={() => handleNavigate(-1)} className="hover:text-gray-900 transition-colors px-1">
+                  <ChevronLeft size={14}/>
+                </button>
+                <span className="text-gray-800 font-bold w-[75px] text-center">
+                  {view === 'monthly' 
+                    ? `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}`
+                    : getLocalDateString(selectedDate)
+                  }
+                </span>
+                <button onClick={() => handleNavigate(1)} className="hover:text-gray-900 transition-colors px-1">
+                  <ChevronRight size={14}/>
+                </button>
+             </div>
+          </div>
+        </header>
+
+        {/* Content Area */}
+        <div className="flex-1 overflow-y-auto p-6 scrollbar-hide">
+          <div className="max-w-[1400px] mx-auto space-y-6">
+            {view === 'daily' && <DailyView tasks={tasks} toggleTask={toggleTask} deleteTask={deleteTask} addTask={addTask} selectedDate={selectedDate} updateTaskCategory={updateTaskCategory} dayStat={stats.day} />}
+            {view === 'weekly' && <WeeklyView tasks={tasks} toggleTask={toggleTask} moveTask={moveTask} selectedDate={selectedDate} weeklyPlans={weeklyPlans} updateWeeklyPlan={updateWeeklyPlan} weekStat={stats.week} />}
+            {view === 'monthly' && <MonthlyView tasks={tasks} selectedDate={selectedDate} onDateClick={(d) => { setSelectedDate(d); setView('daily'); }} monthlyGoals={monthlyGoals} setMonthlyGoals={setMonthlyGoals} weeklyPlans={weeklyPlans} updateWeeklyPlan={updateWeeklyPlan} monthStat={stats.month} />}
+          </div>
+        </div>
+
+        {/* Bottom Status Bar */}
+        <footer className="h-6 bg-blue-600 text-white flex items-center px-3 text-[10px] font-bold justify-between shrink-0">
+           <div className="flex items-center gap-4">
+              <div className="flex items-center gap-1 hover:bg-white/10 px-2 h-full cursor-pointer transition-colors">
+                 <Terminal size={12} />
+                 <span>Main Terminal</span>
+              </div>
+              <div className="flex items-center gap-1 hover:bg-white/10 px-2 h-full cursor-pointer transition-colors">
+                 <X size={12} />
+                 <span>0 Errors</span>
+              </div>
+              <div className="flex items-center gap-1 hover:bg-white/10 px-2 h-full cursor-pointer transition-colors opacity-80">
+                 <Activity size={12} />
+                 <span>v1.0.4-stable</span>
+              </div>
+           </div>
+           <div className="flex items-center gap-4">
+              <span className="opacity-80 uppercase tracking-widest">UTF-8</span>
+              <span className="opacity-80 uppercase tracking-widest">Javascript React</span>
+              <div className="flex items-center gap-1 px-2">
+                 <CheckCircle2 size={12} />
+                 <span>System Ready</span>
+              </div>
+           </div>
+        </footer>
+      </main>
+    </div>
+  );
+}
+
+/**
+ * Sub-Components
+ */
+
+function SideNavItem({ icon, label, active, onClick }) {
+  return (
+    <button 
+      onClick={onClick}
+      className={`w-full flex items-center gap-2 px-6 py-1.5 text-xs transition-colors group
+        ${active ? 'bg-orange-50 text-orange-600 font-bold' : 'text-gray-600 hover:bg-gray-200/50 hover:text-gray-900'}
+      `}
+    >
+      <span className={active ? 'text-orange-500' : 'text-gray-400 group-hover:text-gray-600'}>{icon}</span>
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
+
+// Daily View - Terminal Style
+function DailyView({ tasks, toggleTask, deleteTask, addTask, selectedDate, updateTaskCategory, dayStat }) {
+  const [inputValue, setInputValue] = useState('');
+  const [editingCategoryId, setEditingCategoryId] = useState(null);
+  const [editCategoryValue, setEditCategoryValue] = useState('');
+
+  const dateStr = getLocalDateString(selectedDate);
+  const isToday = dateStr === getLocalDateString(new Date());
+  const filteredTasks = tasks.filter(t => t.date === dateStr);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (inputValue.trim()) {
+      addTask(inputValue, dateStr);
+      setInputValue('');
+    }
+  };
+
+  return (
+    <div className="space-y-6 max-w-4xl mx-auto">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-gray-200 pb-4 mb-2">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 mb-2">
+            <Terminal className="text-orange-500" size={16} />
+            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Runtime Task Manager</span>
+          </div>
+          <h1 className="text-3xl font-black text-gray-900 flex items-center gap-3">
+             {selectedDate.toLocaleDateString('en-US', { weekday: 'long' })}
+             {isToday && (
+               <span className="text-[10px] bg-orange-500 text-white px-2 py-1 rounded-md tracking-widest uppercase align-middle shadow-sm">
+                 Today
+               </span>
+             )}
+          </h1>
+          <p className="text-sm text-gray-500 font-medium pt-1">
+            <span className="text-gray-400">// Active log: </span> 
+            <span className="bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded border border-gray-200 font-bold">{dateStr}</span>
+          </p>
+        </div>
+        
+        <div className="text-right">
+          <span className="text-[10px] font-bold text-blue-500 uppercase tracking-widest">Day Completion</span>
+          <div className="text-2xl font-black text-gray-800">{dayStat.progress}%</div>
+          <div className="text-[10px] text-gray-400 mt-1">{dayStat.completed} / {dayStat.total} Tasks</div>
+        </div>
+      </div>
+
+      <CodeBlock color="blue" label="System Input">
+        <form onSubmit={handleSubmit} className="flex items-center gap-2 group">
+          <span className="text-emerald-600 font-bold">$</span>
+          <input 
+            type="text" 
+            placeholder="Add task... (e.g. Code review #Dev 2026-04-10)" 
+            className="flex-1 bg-transparent border-none outline-none text-blue-700 placeholder:text-gray-400 text-sm"
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+          />
+          <span className="text-[10px] text-gray-500 bg-gray-200 px-1.5 py-0.5 rounded font-bold">CMD + ENTER</span>
+        </form>
+      </CodeBlock>
+
+      <div className="space-y-2">
+        {filteredTasks.length === 0 ? (
+          <div className="py-12 border border-dashed border-gray-300 bg-gray-50/50 rounded flex flex-col items-center justify-center text-gray-400">
+             <Code2 size={32} className="mb-2 opacity-30" />
+             <p className="text-xs font-bold uppercase tracking-widest">No active instances found</p>
+          </div>
+        ) : (
+          filteredTasks.map((task, idx) => {
+            const style = getCategoryStyle(task.category); 
+            const isEditingCategory = editingCategoryId === task.id;
+
+            return (
+              <div key={task.id} className="group flex items-center gap-4 py-2 px-4 hover:bg-gray-50 rounded border border-transparent hover:border-gray-200 transition-all">
+                <span className="text-[10px] text-gray-400 w-4 font-bold">{String(idx + 1).padStart(2, '0')}</span>
+                <button 
+                  onClick={() => toggleTask(task.id)}
+                  className={`transition-colors ${task.completed ? 'text-emerald-500' : 'text-gray-400 hover:text-gray-600'}`}
+                >
+                  {task.completed ? <CheckCircle2 size={16}/> : <Circle size={16}/>}
+                </button>
+                <div className="flex-1 flex items-center">
+                  <span className={`text-sm ${task.completed ? 'text-gray-400 line-through' : 'text-gray-800 font-medium'}`}>
+                    {task.title}
+                  </span>
+                  
+                  <div className="ml-3 flex items-center">
+                    {isEditingCategory ? (
+                      <div className="flex items-center gap-1">
+                        <span className="text-[9px] font-bold text-gray-400">#</span>
+                        <input
+                          autoFocus
+                          type="text"
+                          value={editCategoryValue}
+                          onChange={(e) => setEditCategoryValue(e.target.value)}
+                          onBlur={() => {
+                            updateTaskCategory(task.id, editCategoryValue);
+                            setEditingCategoryId(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              updateTaskCategory(task.id, editCategoryValue);
+                              setEditingCategoryId(null);
+                            } else if (e.key === 'Escape') {
+                              setEditingCategoryId(null);
+                            }
+                          }}
+                          className={`text-[9px] font-bold uppercase tracking-tighter px-1 py-0.5 rounded border bg-white outline-none w-20 ${style.border} ${style.text} focus:ring-1 focus:ring-blue-400`}
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          setEditingCategoryId(task.id);
+                          setEditCategoryValue(task.category);
+                        }}
+                        className={`text-[9px] font-bold uppercase tracking-tighter px-1.5 py-0.5 rounded border ${style.bg} ${style.text} ${style.border} hover:opacity-75 transition-opacity cursor-text`}
+                        title="Click to edit category"
+                      >
+                        #{task.category}
+                      </button>
+                    )}
+                  </div>
+
+                </div>
+                <button 
+                  onClick={() => deleteTask(task.id)}
+                  className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-rose-500 transition-all"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Weekly View - Matrix (Swimlane) Style
+function WeeklyView({ tasks, toggleTask, moveTask, selectedDate, weeklyPlans, updateWeeklyPlan, weekStat }) {
+  const [dragOverCell, setDragOverCell] = useState(null); 
+
+  const weekDays = useMemo(() => {
+    const current = new Date(selectedDate);
+    const day = current.getDay();
+    const first = current.getDate() - day;
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(current.getFullYear(), current.getMonth(), first + i);
+      return {
+        name: ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][i],
+        date: d.getDate(),
+        fullDate: getLocalDateString(d)
+      };
+    });
+  }, [selectedDate]);
+
+  const allCategories = useMemo(() => {
+    const cats = Array.from(new Set(tasks.map(t => t.category)));
+    return cats.length > 0 ? cats.sort() : ['General'];
+  }, [tasks]);
+
+  const todayStr = getLocalDateString(new Date());
+  const weekKey = weekDays[0].fullDate;
+
+  const handleDragStart = (e, taskId) => {
+    e.dataTransfer.setData('taskId', taskId);
+    e.currentTarget.style.opacity = '0.5';
+  };
+
+  const handleDragEnd = (e) => {
+    e.currentTarget.style.opacity = '1';
+  };
+
+  const handleDragOver = (e, date, category) => {
+    e.preventDefault(); 
+    setDragOverCell(`${date}_${category}`);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    setDragOverCell(null);
+  };
+
+  const handleDrop = (e, targetDate, targetCategory) => {
+    e.preventDefault();
+    setDragOverCell(null);
+    const taskId = e.dataTransfer.getData('taskId');
+    if (taskId) {
+      moveTask(Number(taskId), targetDate, targetCategory);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-end">
+        <h1 className="text-xl font-bold text-gray-900">Weekly Configuration Matrix</h1>
+        
+        <div className="text-right flex items-center gap-3 bg-purple-50 px-3 py-1.5 rounded border border-purple-200">
+          <div className="text-[10px] font-bold text-purple-600 uppercase tracking-widest text-right">
+            Week Completion<br/>
+            <span className="text-purple-400 font-normal">{weekStat.completed} / {weekStat.total} Tasks</span>
+          </div>
+          <div className="text-2xl font-black text-purple-700">{weekStat.progress}%</div>
+        </div>
+      </div>
+      
+      <div className="flex items-stretch gap-2">
+        <div className="w-[12.5%] min-w-[140px] flex flex-col space-y-2">
+          <div className="p-2 text-center rounded border transition-all bg-purple-50 border-purple-200 text-purple-700 shrink-0 h-[60px] flex flex-col justify-center">
+            <p className="text-[9px] font-bold">OBJECTIVE</p>
+            <p className="text-sm font-black leading-tight">Weekly Plan</p>
+          </div>
+          <div className="flex-1 rounded border p-2 transition-colors bg-purple-50/30 border-purple-200 min-h-[300px]">
+            <textarea
+              className="w-full h-full bg-transparent border-none outline-none resize-none text-[10px] text-purple-800 placeholder:text-purple-400 leading-relaxed"
+              placeholder="// Define key objectives for this week..."
+              value={weeklyPlans[weekKey] || ''}
+              onChange={(e) => updateWeeklyPlan(weekKey, e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="flex-1 w-[87.5%] flex flex-col min-w-0 border border-gray-200 rounded bg-gray-50/30">
+          <div className="grid grid-cols-7 gap-px bg-gray-200 border-b border-gray-200 shrink-0">
+            {weekDays.map(day => {
+              const isToday = day.fullDate === todayStr;
+              return (
+                <div key={day.fullDate} className={`p-2 text-center transition-all h-[60px] flex flex-col justify-center ${isToday ? 'bg-orange-50 text-orange-600' : 'bg-gray-50 text-gray-500'}`}>
+                  <p className="text-[9px] font-bold">{day.name}</p>
+                  <p className="text-sm font-black leading-tight">{day.date}</p>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col gap-px bg-gray-200 flex-1">
+            {allCategories.map(category => {
+              const style = getCategoryStyle(category);
+              
+              return (
+                <div key={category} className="flex flex-col bg-white">
+                  <div className="flex items-center gap-2 px-2 py-1 bg-gray-50/50">
+                    <span className={`text-[9px] font-bold uppercase px-1.5 py-[1px] rounded border ${style.bg} ${style.text} ${style.border}`}>
+                      #{category}
+                    </span>
+                    <div className="h-px bg-gray-100 flex-1" />
+                  </div>
+                  
+                  <div className="grid grid-cols-7 gap-px bg-gray-100">
+                    {weekDays.map(day => {
+                      const isDragOver = dragOverCell === `${day.fullDate}_${category}`;
+                      const cellTasks = tasks.filter(t => t.date === day.fullDate && t.category === category);
+                      
+                      return (
+                        <div 
+                          key={`${day.fullDate}_${category}`}
+                          onDragOver={(e) => handleDragOver(e, day.fullDate, category)}
+                          onDragLeave={handleDragLeave}
+                          onDrop={(e) => handleDrop(e, day.fullDate, category)}
+                          className={`min-h-[65px] bg-white p-1 transition-all flex flex-col gap-1
+                            ${isDragOver ? 'ring-2 ring-blue-400 ring-inset bg-blue-50/30' : ''}
+                          `}
+                        >
+                          {cellTasks.map(t => (
+                            <button 
+                              key={t.id} 
+                              draggable
+                              onDragStart={(e) => handleDragStart(e, t.id)}
+                              onDragEnd={handleDragEnd}
+                              onClick={() => toggleTask(t.id)}
+                              className={`w-full text-left px-1.5 py-1 text-[10px] rounded leading-tight transition-all cursor-grab active:cursor-grabbing hover:-translate-y-px border-l-4
+                                ${t.completed 
+                                  ? 'bg-gray-50 border-gray-300 text-gray-400 opacity-70 line-through border-t border-r border-b' 
+                                  : `bg-white ${style.borderL} ${style.text} border-t border-r border-b border-gray-200 font-medium shadow-sm`}
+                              `}
+                            >
+                              {t.title}
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Monthly View - Grid Style
+function MonthlyView({ tasks, selectedDate, onDateClick, monthlyGoals, setMonthlyGoals, weeklyPlans, updateWeeklyPlan, monthStat }) {
+  const month = selectedDate.getMonth();
+  const year = selectedDate.getFullYear();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const firstDay = new Date(year, month, 1).getDay();
+
+  const calendarDays = useMemo(() => {
+    const days = [];
+    for (let i = 0; i < firstDay; i++) days.push(null);
+    for (let i = 1; i <= daysInMonth; i++) days.push(i);
+    return days;
+  }, [month, year, daysInMonth, firstDay]);
+
+  const calendarWeeks = useMemo(() => {
+    const weeks = [];
+    for (let i = 0; i < calendarDays.length; i += 7) {
+      weeks.push(calendarDays.slice(i, i + 7));
+    }
+    return weeks;
+  }, [calendarDays]);
+
+  const todayStr = getLocalDateString(new Date());
+
+  return (
+    <div className="space-y-6 max-w-5xl mx-auto">
+      <div className="flex justify-between items-start">
+        <div className="space-y-2">
+          <h1 className="text-xl font-bold text-gray-900 mt-2">{year}.{String(month + 1).padStart(2, '0')} Plan</h1>
+          
+          <div className="flex items-center gap-3 bg-emerald-50 px-3 py-1.5 rounded border border-emerald-200 w-max">
+            <div className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest text-left">
+              Month Completion<br/>
+              <span className="text-emerald-400 font-normal">{monthStat.completed} / {monthStat.total} Tasks</span>
+            </div>
+            <div className="text-2xl font-black text-emerald-700">{monthStat.progress}%</div>
+          </div>
+        </div>
+
+        <div className="w-1/3 min-w-[280px]">
+          <CodeBlock color="purple" label="Monthly Goals">
+            <textarea
+              className="w-full bg-transparent border-none outline-none resize-none text-[11px] text-purple-800 placeholder:text-purple-400"
+              rows={3}
+              placeholder="// Initialize global goals for this month here..."
+              value={monthlyGoals}
+              onChange={(e) => setMonthlyGoals(e.target.value)}
+            />
+          </CodeBlock>
+        </div>
+      </div>
+      
+      <div className="border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm">
+        <div className="grid grid-cols-[repeat(7,1fr)_1.5fr] bg-gray-50 border-b border-gray-200">
+          {['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'WEEK PLAN'].map(d => (
+            <div key={d} className="py-2 text-center text-[9px] font-black text-gray-500">{d}</div>
+          ))}
+        </div>
+        <div className="grid grid-cols-[repeat(7,1fr)_1.5fr]">
+          {calendarWeeks.map((week, wIdx) => {
+            const sundayDate = new Date(year, month, 1 - firstDay + wIdx * 7);
+            const weekKey = getLocalDateString(sundayDate);
+
+            return (
+              <React.Fragment key={weekKey}>
+                {week.map((day, dIdx) => {
+                  if (day === null) return <div key={`empty-${wIdx}-${dIdx}`} className="h-24 bg-gray-50/50 border-b border-r border-gray-200" />;
+                  
+                  const dateObj = new Date(year, month, day);
+                  const dateStr = getLocalDateString(dateObj);
+                  const dayTasks = tasks.filter(t => t.date === dateStr);
+                  const allDone = dayTasks.length > 0 && dayTasks.every(t => t.completed);
+                  const isToday = dateStr === todayStr;
+
+                  return (
+                    <div 
+                      key={dateStr} 
+                      onClick={() => onDateClick(dateObj)}
+                      className={`h-24 border-b border-r border-gray-200 p-1.5 transition-all cursor-pointer relative
+                        ${isToday ? 'bg-orange-50/50' : 'hover:bg-gray-50'}
+                      `}
+                    >
+                      <span className={`text-[10px] font-bold ${isToday ? 'text-orange-600 underline decoration-2' : allDone ? 'text-emerald-600' : 'text-gray-500'}`}>
+                        {String(day).padStart(2, '0')}
+                      </span>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {dayTasks.map(t => {
+                          const style = getCategoryStyle(t.category);
+                          return (
+                            <div key={t.id} className={`w-1.5 h-1.5 rounded-full ${t.completed ? 'bg-emerald-500' : style.dot}`} />
+                          )
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <div className="h-24 border-b border-gray-200 bg-purple-50/20 p-2 relative group hover:bg-purple-50/40 transition-colors">
+                  <textarea
+                    className="w-full h-full bg-transparent border-none outline-none resize-none text-[9px] text-purple-800 placeholder:text-purple-300"
+                    placeholder={`// ${month + 1}월 ${wIdx + 1}주차 계획`}
+                    value={weeklyPlans[weekKey] || ''}
+                    onChange={(e) => updateWeeklyPlan(weekKey, e.target.value)}
+                  />
+                </div>
+              </React.Fragment>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
